@@ -1,0 +1,4 @@
+local/
+.env
+otel-collector-config.yaml
+logs/

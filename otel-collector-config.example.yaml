@@ -1,0 +1,42 @@
+receivers:
+  file_log:
+    include:
+      - /logs/*.log
+    include_file_path: true
+    include_file_name: true
+    operators:
+      # format: containerd is required locally — in k8s the container operator
+      # detects the format automatically from the /var/log/pods/.../*.log path
+      - id: container-parser
+        type: container
+        format: containerd
+
+processors:
+  # LOCAL TESTING ONLY — replicates what the container operator does automatically
+  # in k8s when reading from /var/log/pods/.../*.log. Remove this when deploying to k8s.
+  transform/local:
+    log_statements:
+      - context: log
+        statements:
+          - merge_maps(attributes, ParseJSON(body), "upsert")
+          - set(body, attributes["message"])
+
+  batch:
+    send_batch_size: 100
+    timeout: 5s
+
+exporters:
+  debug:
+    verbosity: detailed
+
+  otlp_http/newrelic:
+    endpoint: https://otlp.nr-data.net:4318
+    headers:
+      api-key: ${env:NEW_RELIC_LICENSE_KEY}
+
+service:
+  pipelines:
+    logs:
+      receivers: [file_log]
+      processors: [transform/local, batch]
+      exporters: [debug, otlp_http/newrelic]
